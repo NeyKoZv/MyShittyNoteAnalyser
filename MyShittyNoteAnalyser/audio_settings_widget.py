@@ -2,23 +2,38 @@
 Shared audio-settings widget — microphone, noise threshold + RMS meter,
 buffer size. Used by the tuner SettingsPanel.
 """
+
+import logging
 import math
 
-from PyQt6.QtWidgets import (QWidget, QLabel, QComboBox, QSlider,
-                               QHBoxLayout, QGridLayout)
-from PyQt6.QtGui import QPainter, QColor, QPen
 from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QPainter, QPen
+from PyQt6.QtWidgets import (
+    QComboBox,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QSlider,
+    QWidget,
+)
 
-from MyShittyNoteAnalyser.constants import (DEFAULT_SAMPLE_RATE,
-                       BUFFER_OPTIONS, NOISE_THRESHOLD_DB_MIN,
-                       NOISE_THRESHOLD_DB_MAX, NOISE_THRESHOLD_DB_DEFAULT,
-                       COLOR_ACCENT_PERFECT, COLOR_ACCENT_GOOD,
-                       COLOR_ACCENT_BAD)
+from MyShittyNoteAnalyser.constants import (
+    BUFFER_OPTIONS,
+    COLOR_ACCENT_BAD,
+    COLOR_ACCENT_GOOD,
+    COLOR_ACCENT_PERFECT,
+    DEFAULT_SAMPLE_RATE,
+    NOISE_THRESHOLD_DB_DEFAULT,
+    NOISE_THRESHOLD_DB_MAX,
+    NOISE_THRESHOLD_DB_MIN,
+)
 from MyShittyNoteAnalyser.note_utils import format_buffer_display
 
 # ── RMS meter dB range ────────────────────────────────────────────
-_METER_DB_FLOOR = -60   # corresponds to an empty bar
-_METER_DB_CEIL = 0      # corresponds to a full bar
+_METER_DB_FLOOR = -60  # corresponds to an empty bar
+_METER_DB_CEIL = 0  # corresponds to a full bar
+
+_logger = logging.getLogger(__name__)
 
 
 def _rms_to_db(rms: float) -> float:
@@ -30,6 +45,7 @@ def _rms_to_db(rms: float) -> float:
 
 
 # ── RMS meter (tiny bar) ──────────────────────────────────────────
+
 
 class _RMSMeter(QWidget):
     """Tiny bar showing the current RMS level on a dB scale."""
@@ -80,6 +96,7 @@ class _RMSMeter(QWidget):
 
 # ── reusable audio widget ─────────────────────────────────────────
 
+
 class AudioSettingsWidget(QWidget):
     """Microphone, noise threshold + RMS, buffer size — shared by both panels."""
 
@@ -92,10 +109,6 @@ class AudioSettingsWidget(QWidget):
         super().__init__(parent)
         self._label_width = label_width
         self.sample_rate: int = DEFAULT_SAMPLE_RATE
-
-        # Internal lookup tables for buffer display strings
-        self.buffer_to_display: dict = {}
-        self.display_to_buffer: dict = {}
 
         self._build_ui()
         self.build_buffer_options()
@@ -131,11 +144,9 @@ class AudioSettingsWidget(QWidget):
         thr_layout.setSpacing(4)
 
         self._threshold_slider = QSlider(Qt.Orientation.Horizontal)
-        self._threshold_slider.setRange(
-            NOISE_THRESHOLD_DB_MIN, NOISE_THRESHOLD_DB_MAX)
+        self._threshold_slider.setRange(NOISE_THRESHOLD_DB_MIN, NOISE_THRESHOLD_DB_MAX)
         self._threshold_slider.setValue(NOISE_THRESHOLD_DB_DEFAULT)
-        self._threshold_slider.valueChanged.connect(
-            self._on_threshold_changed)
+        self._threshold_slider.valueChanged.connect(self._on_threshold_changed)
         self._threshold_slider.setMaximumWidth(100)
         thr_layout.addWidget(self._threshold_slider)
 
@@ -175,11 +186,10 @@ class AudioSettingsWidget(QWidget):
             return
         try:
             buf_val = int(text.split()[0])
-            self.buffer_changed.emit(buf_val)
         except (ValueError, IndexError):
-            import logging
-            logging.getLogger(__name__).debug(
-                "Could not parse buffer size from text: %r", text)
+            _logger.debug("Could not parse buffer size from text: %r", text)
+            return
+        self.buffer_changed.emit(buf_val)
 
     # ── public API ────────────────────────────────────────────────
 
@@ -205,15 +215,10 @@ class AudioSettingsWidget(QWidget):
 
     def build_buffer_options(self) -> None:
         sr = self.sample_rate
-        self.buffer_to_display.clear()
-        self.display_to_buffer.clear()
         self._buffer_cb.blockSignals(True)
         self._buffer_cb.clear()
         for b in BUFFER_OPTIONS:
-            display_str = format_buffer_display(b, sr)
-            self._buffer_cb.addItem(display_str)
-            self.buffer_to_display[b] = display_str
-            self.display_to_buffer[display_str] = b
+            self._buffer_cb.addItem(format_buffer_display(b, sr))
         self._buffer_cb.blockSignals(False)
 
         # Auto-select 2048
@@ -225,7 +230,13 @@ class AudioSettingsWidget(QWidget):
             self._buffer_cb.setCurrentIndex(0)
 
     def populate_devices(self, device_names: list[str]) -> None:
-        """Fill the microphone dropdown."""
+        """Fill the microphone dropdown.
+
+        The manager returns candidates best-first, so entry 0 is the system
+        default input (or the closest working alternative). Selecting it
+        explicitly matters: Qt would otherwise leave the combo on its first
+        entry anyway, but the ordering guarantee is what makes that correct.
+        """
         self._device_cb.blockSignals(True)
         self._device_cb.clear()
         if device_names:
@@ -246,6 +257,14 @@ class AudioSettingsWidget(QWidget):
 
     def get_device(self) -> str:
         return self._device_cb.currentText()
+
+    def set_device(self, name: str) -> bool:
+        """Select *name* in the dropdown. Returns whether it was found."""
+        index = self._device_cb.findText(name)
+        if index < 0:
+            return False
+        self._device_cb.setCurrentIndex(index)
+        return True
 
     def get_threshold(self) -> float:
         return float(self._threshold_slider.value())

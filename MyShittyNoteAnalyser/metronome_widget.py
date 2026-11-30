@@ -6,16 +6,30 @@ current beat inside the measure, and lets you choose the time signature
 (4/4, 3/4, ...) that controls how many beats are displayed.
 """
 
+import contextlib
+import logging
+
 import numpy as np
 import sounddevice as sd
-from PyQt6.QtCore import Qt, QTimer, QSize, QPointF, QEvent
-from PyQt6.QtGui import QPainter, QColor, QPen, QFont
-from PyQt6.QtWidgets import (QGroupBox, QWidget, QLabel, QSpinBox, QComboBox,
-                             QPushButton, QCheckBox, QHBoxLayout, QVBoxLayout,
-                             QGridLayout, QAbstractSpinBox)
+from PyQt6.QtCore import QEvent, QPointF, QSize, Qt, QTimer
+from PyQt6.QtGui import QColor, QFont, QPainter, QPen
+from PyQt6.QtWidgets import (
+    QAbstractSpinBox,
+    QCheckBox,
+    QComboBox,
+    QGridLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
+)
 
-from MyShittyNoteAnalyser.constants import (COLOR_ACCENT_PERFECT,
-                                            COLOR_FG_SECONDARY)
+from MyShittyNoteAnalyser.constants import COLOR_ACCENT_PERFECT, COLOR_FG_SECONDARY
+
+_logger = logging.getLogger(__name__)
 
 # ── configuration ───────────────────────────────────────────────────
 TIME_SIGNATURES = ["4/4", "3/4", "2/4", "5/4", "6/8", "7/8"]
@@ -24,8 +38,8 @@ DEFAULT_BPM = 90
 MIN_BPM, MAX_BPM = 30, 240
 
 _CLICK_SR = 44100
-_ACCENT_FREQ = 1760.0     # A6 — strong tick on beat 1 (downbeat)
-_NORMAL_FREQ = 1174.0     # D6 — softer tick on the other beats
+_ACCENT_FREQ = 1760.0  # A6 — strong tick on beat 1 (downbeat)
+_NORMAL_FREQ = 1174.0  # D6 — softer tick on the other beats
 _CLICK_SECONDS = 0.035
 _CLICK_GAIN = 0.55
 
@@ -44,7 +58,7 @@ class _BeatIndicator(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._beats = 4
-        self._current = -1           # -1 = nothing sounding
+        self._current = -1  # -1 = nothing sounding
         self.setMinimumHeight(52)
 
     # ── public ─────────────────────────────────────────────────────
@@ -80,7 +94,7 @@ class _BeatIndicator(QWidget):
 
         for i in range(n):
             cx = x0 + dot_r + i * (dot_r * 2 + gap)
-            active = (i == self._current)
+            active = i == self._current
             if active:
                 p.setBrush(QColor(COLOR_ACCENT_PERFECT))
                 p.setPen(QPen(QColor("#ffffff"), 2))
@@ -89,11 +103,16 @@ class _BeatIndicator(QWidget):
                 p.setBrush(QColor("#3c3c3c"))
                 p.setPen(QPen(QColor("#666666"), 1))
                 text_pen = QColor(COLOR_FG_SECONDARY)
-            p.drawEllipse(int(cx - dot_r), int(cy - dot_r),
-                          dot_r * 2, dot_r * 2)
+            p.drawEllipse(int(cx - dot_r), int(cy - dot_r), dot_r * 2, dot_r * 2)
             p.setPen(text_pen)
-            p.drawText(int(cx - dot_r), int(cy - dot_r), dot_r * 2, dot_r * 2,
-                       Qt.AlignmentFlag.AlignCenter, str(i + 1))
+            p.drawText(
+                int(cx - dot_r),
+                int(cy - dot_r),
+                dot_r * 2,
+                dot_r * 2,
+                Qt.AlignmentFlag.AlignCenter,
+                str(i + 1),
+            )
         p.end()
 
 
@@ -109,7 +128,7 @@ class _DragSpinBox(QSpinBox):
     the mouse is grabbed.
     """
 
-    _SENSITIVITY = 0.2     # value units per pixel of drag
+    _SENSITIVITY = 0.2  # value units per pixel of drag
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -135,15 +154,13 @@ class _DragSpinBox(QSpinBox):
         delta = event.globalPosition() - self._press_global
         # Small dead-zone before entering scrub mode so a plain click
         # still behaves as click-to-edit.
-        if (not self._scrubbing
-                and abs(delta.x()) + abs(delta.y()) > 4):
+        if not self._scrubbing and abs(delta.x()) + abs(delta.y()) > 4:
             self._scrubbing = True
-            self.lineEdit().deselect()      # drop any partial text selection
+            self.lineEdit().deselect()  # drop any partial text selection
             self.setCursor(Qt.CursorShape.SizeAllCursor)
             self.grabMouse()
         if self._scrubbing:
-            step = int(round((delta.x() - delta.y())
-                             * self._SENSITIVITY))
+            step = int(round((delta.x() - delta.y()) * self._SENSITIVITY))
             self.setValue(self._start_value + step)
             return True
         return False
@@ -160,8 +177,10 @@ class _DragSpinBox(QSpinBox):
     def eventFilter(self, obj, event):
         if obj is self.lineEdit():
             t = event.type()
-            if (t == QEvent.Type.MouseButtonPress
-                    and event.button() == Qt.MouseButton.LeftButton):
+            if (
+                t == QEvent.Type.MouseButtonPress
+                and event.button() == Qt.MouseButton.LeftButton
+            ):
                 # Track the press for scrubbing, but let the line edit
                 # handle it normally — focus + cursor placement, no select-all.
                 self._begin_press(event)
@@ -199,7 +218,7 @@ class MetronomeWidget(QGroupBox):
 
         self._beats = beats_per_measure(DEFAULT_TIME_SIGNATURE)
         self._current_beat = 0
-        self._click_cache: dict = {}
+        self._click_cache: dict[tuple[int, bool], np.ndarray] = {}
 
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._on_tick)
@@ -297,7 +316,7 @@ class MetronomeWidget(QGroupBox):
             self._indicator.set_current_beat(-1)
 
     def _on_tick(self) -> None:
-        accent = (self._current_beat == 0)
+        accent = self._current_beat == 0
         if self._sound_cb.isChecked():
             self._play_click(accent)
         self._indicator.set_current_beat(self._current_beat)
@@ -332,7 +351,8 @@ class MetronomeWidget(QGroupBox):
                 self._click_cache[key] = wav
             sd.play(wav, samplerate=sr)
         except Exception as exc:
-            print(f"Metronome audio error: {exc}")
+            # Missing/busy output device: keep the visual beat indicator going.
+            _logger.debug("Metronome audio error: %s", exc)
 
     # ── public API ──────────────────────────────────────────────────
 
@@ -353,10 +373,8 @@ class MetronomeWidget(QGroupBox):
         self._timer.stop()
         self._start_btn.setText("▶  Start")
         self._indicator.set_current_beat(-1)
-        try:
+        with contextlib.suppress(sd.PortAudioError):
             sd.stop()
-        except Exception:
-            pass
 
     def reset_to_defaults(self) -> None:
         """Reset BPM/time controls. A running metronome keeps running."""

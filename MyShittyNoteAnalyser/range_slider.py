@@ -5,9 +5,9 @@ Paints a horizontal track with two draggable triangular handles and
 shows note-name labels below each handle.
 """
 
-from PyQt6.QtWidgets import QWidget
-from PyQt6.QtGui import QPainter, QColor, QPen, QFont, QMouseEvent
 from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPen
+from PyQt6.QtWidgets import QWidget
 
 from MyShittyNoteAnalyser.note_utils import midi_to_note_label
 
@@ -15,10 +15,10 @@ from MyShittyNoteAnalyser.note_utils import midi_to_note_label
 FULL_MIDI_MIN = 0
 FULL_MIDI_MAX = 127
 SLIDER_HEIGHT = 64
-HANDLE_SIZE = 10      # half-width of the triangular handle
-TRACK_Y = 30           # y-position of the horizontal track
+HANDLE_SIZE = 10  # half-width of the triangular handle
+TRACK_Y = 30  # y-position of the horizontal track
 TRACK_HEIGHT = 4
-LABEL_Y = 48           # y-position of note labels
+LABEL_Y = 48  # y-position of note labels
 
 TRACK_COLOR = "#444444"
 ACTIVE_COLOR = "#00ff88"
@@ -40,9 +40,9 @@ class RangeSlider(QWidget):
         self.setMaximumHeight(SLIDER_HEIGHT)
         self.setMouseTracking(True)
 
-        self._low: int = 48    # default C3
-        self._high: int = 74   # default D5
-        self._dragging: str | None = None   # "low", "high", or None
+        self._low: int = 48  # default C3
+        self._high: int = 74  # default D5
+        self._dragging: str | None = None  # "low", "high", or None
         self._track_left: int = 0
         self._track_right: int = 1
         self._use_sharps: bool = True
@@ -65,7 +65,7 @@ class RangeSlider(QWidget):
 
     def set_notation(self, notation: str) -> None:
         """Update note labels to match the current notation preference."""
-        self._use_sharps = (notation == "Sharps")
+        self._use_sharps = notation == "Sharps"
         self.update()
 
     # ── geometry helpers ────────────────────────────────────────────
@@ -137,14 +137,18 @@ class RangeSlider(QWidget):
         # ── Track background ──────────────────────────────────────
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(TRACK_COLOR))
-        p.drawRoundedRect(self._track_left, TRACK_Y,
-                          self._track_right - self._track_left,
-                          TRACK_HEIGHT, 2, 2)
+        p.drawRoundedRect(
+            self._track_left,
+            TRACK_Y,
+            self._track_right - self._track_left,
+            TRACK_HEIGHT,
+            2,
+            2,
+        )
 
         # ── Active range highlight ────────────────────────────────
         p.setBrush(QColor(ACTIVE_COLOR))
-        p.drawRoundedRect(low_x, TRACK_Y, high_x - low_x,
-                          TRACK_HEIGHT, 2, 2)
+        p.drawRoundedRect(low_x, TRACK_Y, high_x - low_x, TRACK_HEIGHT, 2, 2)
 
         # ── Handles (triangles pointing down) ─────────────────────
         pen = QPen(QColor(HANDLE_COLOR), 2)
@@ -152,20 +156,14 @@ class RangeSlider(QWidget):
         p.setBrush(QColor(HANDLE_COLOR))
 
         # Low handle
-        p.drawLine(low_x, TRACK_Y - HANDLE_SIZE,
-                   low_x - HANDLE_SIZE, TRACK_Y - 1)
-        p.drawLine(low_x, TRACK_Y - HANDLE_SIZE,
-                   low_x + HANDLE_SIZE, TRACK_Y - 1)
-        p.drawLine(low_x - HANDLE_SIZE, TRACK_Y - 1,
-                   low_x + HANDLE_SIZE, TRACK_Y - 1)
+        p.drawLine(low_x, TRACK_Y - HANDLE_SIZE, low_x - HANDLE_SIZE, TRACK_Y - 1)
+        p.drawLine(low_x, TRACK_Y - HANDLE_SIZE, low_x + HANDLE_SIZE, TRACK_Y - 1)
+        p.drawLine(low_x - HANDLE_SIZE, TRACK_Y - 1, low_x + HANDLE_SIZE, TRACK_Y - 1)
 
         # High handle
-        p.drawLine(high_x, TRACK_Y - HANDLE_SIZE,
-                   high_x - HANDLE_SIZE, TRACK_Y - 1)
-        p.drawLine(high_x, TRACK_Y - HANDLE_SIZE,
-                   high_x + HANDLE_SIZE, TRACK_Y - 1)
-        p.drawLine(high_x - HANDLE_SIZE, TRACK_Y - 1,
-                   high_x + HANDLE_SIZE, TRACK_Y - 1)
+        p.drawLine(high_x, TRACK_Y - HANDLE_SIZE, high_x - HANDLE_SIZE, TRACK_Y - 1)
+        p.drawLine(high_x, TRACK_Y - HANDLE_SIZE, high_x + HANDLE_SIZE, TRACK_Y - 1)
+        p.drawLine(high_x - HANDLE_SIZE, TRACK_Y - 1, high_x + HANDLE_SIZE, TRACK_Y - 1)
 
         # ── Labels ────────────────────────────────────────────────
         font = QFont("Helvetica", 8)
@@ -176,9 +174,11 @@ class RangeSlider(QWidget):
         high_label = midi_to_note_label(self._high, use_sharps=self._use_sharps)
 
         # Labels centered under each handle
-        p.drawText(low_x - 30, LABEL_Y, 60, 12,
-                   Qt.AlignmentFlag.AlignHCenter, low_label)
-        p.drawText(high_x - 30, LABEL_Y, 60, 12,
-                   Qt.AlignmentFlag.AlignHCenter, high_label)
+        p.drawText(
+            low_x - 30, LABEL_Y, 60, 12, Qt.AlignmentFlag.AlignHCenter, low_label
+        )
+        p.drawText(
+            high_x - 30, LABEL_Y, 60, 12, Qt.AlignmentFlag.AlignHCenter, high_label
+        )
 
         p.end()

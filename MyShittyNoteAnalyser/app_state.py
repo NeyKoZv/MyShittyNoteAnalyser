@@ -8,11 +8,12 @@ for the audio analysis pipeline.
     any ──stop_stream()──▶ IDLE
 """
 
-from enum import Enum
+from enum import StrEnum
 
 
-class AppState(Enum):
+class AppState(StrEnum):
     """Valid states for the audio analysis pipeline."""
+
     IDLE = "idle"
     RMS_ONLY = "rms_only"
     FULL_ANALYSIS = "full_analysis"
@@ -20,19 +21,21 @@ class AppState(Enum):
 
 # Valid transitions: {from_state: {to_state, ...}}
 _VALID_TRANSITIONS: dict[AppState, set[AppState]] = {
-    AppState.IDLE:           {AppState.RMS_ONLY},
-    AppState.RMS_ONLY:       {AppState.FULL_ANALYSIS, AppState.IDLE},
-    AppState.FULL_ANALYSIS:  {AppState.RMS_ONLY, AppState.IDLE},
+    AppState.IDLE: {AppState.RMS_ONLY},
+    AppState.RMS_ONLY: {AppState.FULL_ANALYSIS, AppState.IDLE},
+    AppState.FULL_ANALYSIS: {AppState.RMS_ONLY, AppState.IDLE},
 }
 
 
 class InvalidStateTransitionError(Exception):
     """Raised when an invalid state transition is attempted."""
+
     def __init__(self, from_state: AppState, to_state: AppState):
         self.from_state = from_state
         self.to_state = to_state
         super().__init__(
-            f"Invalid state transition: {from_state.value} → {to_state.value}")
+            f"Invalid state transition: {from_state.value} → {to_state.value}"
+        )
 
 
 def validate_transition(from_state: AppState, to_state: AppState) -> None:

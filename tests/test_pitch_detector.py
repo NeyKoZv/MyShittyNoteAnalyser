@@ -1,7 +1,32 @@
 """Tests for pitch detection and note utility functions."""
 
-from MyShittyNoteAnalyser.pitch_detector import freq_to_midi
-from MyShittyNoteAnalyser.note_utils import midi_to_note_text, midi_to_staff_y, ledger_lines
+import numpy as np
+import pytest
+
+from MyShittyNoteAnalyser.note_utils import (
+    cents_to_color,
+    midi_to_note_text,
+    midi_to_y,
+)
+from MyShittyNoteAnalyser.pitch_detector import detect_pitch, freq_to_midi
+
+try:  # aubio is an optional dependency
+    import aubio  # noqa: F401
+
+    HAS_AUBIO = True
+except ImportError:
+    HAS_AUBIO = False
+
+requires_aubio = pytest.mark.skipif(not HAS_AUBIO, reason="aubio is not installed")
+
+SAMPLE_RATE = 44100
+BLOCK_SIZE = 2048
+
+
+def sine_tone(freq: float, n: int = BLOCK_SIZE, amplitude: float = 0.3) -> np.ndarray:
+    """A pure sine wave of *n* samples at *freq* Hz."""
+    t = np.arange(n) / SAMPLE_RATE
+    return (amplitude * np.sin(2 * np.pi * freq * t)).astype(np.float64)
 
 
 class TestFreqToMidi:
@@ -16,9 +41,6 @@ class TestFreqToMidi:
     def test_a5_is_81(self):
         assert freq_to_midi(880.0) == 81
 
-    def test_none_returns_none(self):
-        assert freq_to_midi(None) is None
-
     def test_zero_returns_none(self):
         assert freq_to_midi(0) is None
 
@@ -26,8 +48,91 @@ class TestFreqToMidi:
         assert freq_to_midi(-440) is None
 
     def test_c4_is_60(self):
-        result = freq_to_midi(261.625565)
-        assert round(result) == 60
+        # Equal temperament: C4 is ~261.626 Hz
+        assert freq_to_midi(261.625565) == pytest.approx(60, abs=1e-6)
+
+
+class TestDetectPitchAutocorrelation:
+    """The numpy fallback, exercised with use_aubio=False."""
+
+    @pytest.mark.parametrize(
+        "freq",
+        [
+            110.0,  # A2
+            165.0,  # E3 — bottom of the app's MIDI range
+            262.0,  # C4
+            440.0,  # A4
+            659.0,  # E5
+            988.0,  # B5 — top of the app's MIDI range
+        ],
+    )
+    def test_detects_pure_tones(self, freq):
+        detected = detect_pitch(
+            sine_tone(freq), SAMPLE_RATE, BLOCK_SIZE, use_aubio=False
+        )
+        assert detected is not None
+        assert detected == pytest.approx(freq, rel=0.02)
+
+    def test_high_note_is_not_reported_an_octave_low(self):
+        # The lag window must clear B5; a narrower window reported 880 Hz as 440.
+        detected = detect_pitch(
+            sine_tone(880.0), SAMPLE_RATE, BLOCK_SIZE, use_aubio=False
+        )
+        assert detected == pytest.approx(880.0, rel=0.02)
+
+    def test_digital_silence_returns_none(self):
+        # A constant frame used to be reported as a bogus ~800 Hz pitch.
+        assert (
+            detect_pitch(np.zeros(BLOCK_SIZE), SAMPLE_RATE, BLOCK_SIZE, False) is None
+        )
+
+    def test_dc_offset_returns_none(self):
+        assert (
+            detect_pitch(np.full(BLOCK_SIZE, 0.5), SAMPLE_RATE, BLOCK_SIZE, False)
+            is None
+        )
+
+    def test_noise_returns_none(self):
+        rng = np.random.default_rng(0)
+        noise = rng.normal(0.0, 1e-5, BLOCK_SIZE)
+        assert detect_pitch(noise, SAMPLE_RATE, BLOCK_SIZE, use_aubio=False) is None
+
+    def test_non_finite_input_returns_none(self):
+        audio = sine_tone(440.0)
+        audio[10] = np.nan
+        assert detect_pitch(audio, SAMPLE_RATE, BLOCK_SIZE, use_aubio=False) is None
+
+    def test_detects_tone_in_longer_buffer(self):
+        # PortAudio can deliver more frames than the requested block size.
+        detected = detect_pitch(
+            sine_tone(440.0, n=8820), SAMPLE_RATE, BLOCK_SIZE, use_aubio=False
+        )
+        assert detected == pytest.approx(440.0, rel=0.02)
+
+
+class TestDetectPitchAubio:
+    """The aubio fast path."""
+
+    @requires_aubio
+    def test_detects_pure_tone(self):
+        detected = detect_pitch(sine_tone(440.0), SAMPLE_RATE, BLOCK_SIZE)
+        assert detected is not None
+        assert detected == pytest.approx(440.0, rel=0.03)
+
+    @requires_aubio
+    def test_resamples_buffer_to_block_size(self):
+        # aubio rejects frames whose length differs from the pitch object's
+        # block size, so the helper must normalise the input length.
+        detected = detect_pitch(sine_tone(440.0, n=8820), SAMPLE_RATE, BLOCK_SIZE)
+        assert detected == pytest.approx(440.0, rel=0.03)
+
+    @requires_aubio
+    def test_silence_returns_none(self):
+        assert detect_pitch(np.zeros(BLOCK_SIZE), SAMPLE_RATE, BLOCK_SIZE) is None
+
+    def test_unvoiced_fallback_returns_none(self):
+        audio = np.zeros(BLOCK_SIZE)
+        assert detect_pitch(audio, SAMPLE_RATE, BLOCK_SIZE, use_aubio=False) is None
 
 
 class TestMidiToNoteText:
@@ -53,56 +158,46 @@ class TestMidiToNoteText:
         assert solf == "La"
         assert letter == "A4"
 
-    def test_low_c(self):
-        solf, letter = midi_to_note_text(36, use_sharps=True)
+    def test_low_c_octave_numbering(self):
+        # MIDI 36 is C2 (octave = midi // 12 - 1)
+        _, letter = midi_to_note_text(36, use_sharps=True)
         assert letter == "C2"
 
 
-class TestMidiToStaffY:
-    """Tests for staff position calculation."""
+class TestCentsToColor:
+    """Accuracy bands: Perfect < 5c, Nice < 20c, Good < 50c, else Bad."""
 
-    def test_bottom_line_treble(self):
-        # E4 (MIDI 64) is the bottom line of treble staff
-        y = midi_to_staff_y(64, 64, 0.0, 100.0)
-        assert y == 100.0
+    def test_zero_cents_is_perfect(self):
+        assert cents_to_color(0.0) == cents_to_color(4.9)
 
-    def test_top_line_treble(self):
-        # F5 (MIDI 77) is top line (64 + 8 = 72... but 5 lines = 4 gaps = 8 semitones, so top = 64+8 = 72)
-        # Actually F5 = 77? Let me check: E4=64, F4=65, G4=67, A4=69, B4=71, C5=72, D5=74, E5=76, F5=77
-        # Top line is F5 = MIDI 77. Wait, bottom line E4=64. Top line F5=77. That's 13 semitones, not 8?
-        # Let me recalculate: 5 lines = 4 spaces. Each space = 2 semitones. So 8 semitones from bottom to top.
-        # Bottom=E4=64. Top=64+8=72=C5. Yes, top line is C5. F5 would be above the staff.
-        y = midi_to_staff_y(72, 64, 0.0, 100.0)
-        assert y == 0.0
+    def test_band_boundaries(self):
+        perfect = cents_to_color(4.9)
+        nice = cents_to_color(5.0)
+        good = cents_to_color(20.0)
+        bad = cents_to_color(50.0)
+        assert len({perfect, nice, good, bad}) == 4
 
-    def test_middle_of_staff(self):
-        # B4 (MIDI 71) — midpoint between E4(64) and C5(72)
-        y = midi_to_staff_y(68, 64, 0.0, 100.0)
-        assert y == 50.0
+    def test_sign_is_ignored(self):
+        assert cents_to_color(-30.0) == cents_to_color(30.0)
 
 
-class TestLedgerLines:
-    """Tests for ledger line calculation."""
+class TestMidiToY:
+    """MIDI → vertical pixel mapping."""
 
-    def test_middle_c_below_treble(self):
-        # C4 (MIDI 60) below treble staff (bottom=E4=64)
-        lines = ledger_lines(60, 64)
-        # C4=60, below E4=64. Needs line at 60? Check: E4=64, D4=62, C4=60
-        # Ledger lines at 62 (D4) and 60 (C4)?
-        # The function only returns MIDI values divisible by 2 below staff_bottom-1
-        # staff_bottom=64, below=63,62,61,60. Divisible by 2: 62, 60
-        assert 62 in lines
-        assert 60 in lines
+    def test_highest_midi_maps_to_top(self):
+        assert midi_to_y(83, 52, 83, 0.0, 100.0) == 0.0
 
-    def test_no_ledger_lines_on_staff(self):
-        # E4 (MIDI 64) is ON the bottom line
-        lines = ledger_lines(64, 64)
-        assert lines == []
+    def test_lowest_midi_maps_to_bottom(self):
+        assert midi_to_y(52, 52, 83, 0.0, 100.0) == 100.0
 
-    def test_high_note_above_treble(self):
-        # G5 (MIDI 79) above treble staff (top=C5=72)
-        lines = ledger_lines(79, 64)
-        # Above 72: 73,74,75,76,77,78,79. Divisible by 2: 74,76,78
-        assert 74 in lines
-        assert 76 in lines
-        assert 78 in lines
+    def test_midpoint(self):
+        # (52 + 83) / 2 = 67.5
+        assert midi_to_y(67.5, 52, 83, 0.0, 100.0) == 50.0
+
+    def test_accepts_fractional_midi(self):
+        y_low = midi_to_y(60, 52, 83, 0.0, 100.0)
+        y_high = midi_to_y(60.5, 52, 83, 0.0, 100.0)
+        assert y_high < y_low  # higher pitch is drawn higher up
+
+    def test_degenerate_range_returns_bottom(self):
+        assert midi_to_y(60, 64, 64, 0.0, 100.0) == 100.0

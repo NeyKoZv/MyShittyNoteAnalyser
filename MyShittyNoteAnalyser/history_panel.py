@@ -1,21 +1,36 @@
-from PyQt6.QtWidgets import (QWidget, QGroupBox, QPushButton, QScrollBar,
-                                QVBoxLayout, QHBoxLayout)
-from PyQt6.QtGui import QPainter, QColor, QPen, QFont
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor, QFont, QPainter, QPen
+from PyQt6.QtWidgets import (
+    QGroupBox,
+    QHBoxLayout,
+    QPushButton,
+    QScrollBar,
+    QVBoxLayout,
+    QWidget,
+)
 
-from MyShittyNoteAnalyser.constants import (MIN_MIDI, MAX_MIDI, NOTE_SHARP_LETTER, NOTE_SHARP_SOLFEGE,
-                                            NOTE_FLAT_LETTER, NOTE_FLAT_SOLFEGE,
-                                            COLOR_BG_CANVAS,
-                                            COLOR_GRID_LINE, COLOR_GRID_LABEL,
-                                            HISTORY_NOTE_GAP, HISTORY_SCALE_WIDTH,
-                                            DEFAULT_NOTATION)
-from MyShittyNoteAnalyser.note_utils import cents_to_color, midi_to_y, midi_to_note_text
+from MyShittyNoteAnalyser.constants import (
+    COLOR_BG_CANVAS,
+    COLOR_GRID_LABEL,
+    COLOR_GRID_LINE,
+    DEFAULT_NOTATION,
+    HISTORY_NOTE_GAP,
+    HISTORY_SCALE_WIDTH,
+    MAX_MIDI,
+    MIN_MIDI,
+    NOTE_FLAT_LETTER,
+    NOTE_FLAT_SOLFEGE,
+    NOTE_SHARP_LETTER,
+    NOTE_SHARP_SOLFEGE,
+)
+from MyShittyNoteAnalyser.note_utils import cents_to_color, midi_to_note_text, midi_to_y
+from MyShittyNoteAnalyser.types import NoteHistoryEntry
 
 
 class _HistoryCanvas(QWidget):
     """Single paint widget: scale labels on the left, scrolling notes on the right."""
 
-    def __init__(self, panel: 'HistoryPanel', parent=None):
+    def __init__(self, panel: "HistoryPanel", parent=None):
         super().__init__(parent)
         self.panel = panel
         self.setAutoFillBackground(True)
@@ -35,18 +50,17 @@ class _HistoryCanvas(QWidget):
         pn._midi_to_y = {}
         pn._plot_top = top
         pn._plot_bottom = bottom
-        pn._plot_height = bottom - top
         for midi in range(pn.min_midi, pn.max_midi + 1):
-            pn._midi_to_y[midi] = midi_to_y(
-                midi, pn.min_midi, pn.max_midi, top, bottom)
+            pn._midi_to_y[midi] = midi_to_y(midi, pn.min_midi, pn.max_midi, top, bottom)
 
     def _get_y(self, midi_float: float) -> float:
         pn = self.panel
         if pn.quantize:
             return pn._midi_to_y.get(round(midi_float), pn._plot_bottom)
         clamped = max(pn.min_midi, min(pn.max_midi, midi_float))
-        return midi_to_y(clamped, pn.min_midi, pn.max_midi,
-                         pn._plot_top, pn._plot_bottom)
+        return midi_to_y(
+            clamped, pn.min_midi, pn.max_midi, pn._plot_top, pn._plot_bottom
+        )
 
     # ── paint ────────────────────────────────────────────────────────
 
@@ -55,7 +69,7 @@ class _HistoryCanvas(QWidget):
         p = QPainter(self)
         pn = self.panel
 
-        w, h = self.width(), self.height()
+        w = self.width()
         history = pn.note_history
         total = len(history)
 
@@ -64,8 +78,8 @@ class _HistoryCanvas(QWidget):
         scroll_x = pn._scroll_value
 
         # world-space range of notes we need to draw
-        world_start = max(0, scroll_x - visible_w)      # one screen before
-        world_end = scroll_x + 2 * visible_w             # one screen after
+        world_start = max(0, scroll_x - visible_w)  # one screen before
+        world_end = scroll_x + 2 * visible_w  # one screen after
 
         start_idx = int(world_start / HISTORY_NOTE_GAP)
         end_idx = int(world_end / HISTORY_NOTE_GAP) + 1
@@ -81,7 +95,6 @@ class _HistoryCanvas(QWidget):
         letter_list = NOTE_SHARP_LETTER if use_sharps else NOTE_FLAT_LETTER
         solfege_list = NOTE_SHARP_SOLFEGE if use_sharps else NOTE_FLAT_SOLFEGE
 
-        scale_pen = QPen(QColor(COLOR_GRID_LINE), 1)
         scale_font = QFont("Helvetica", 9)
         p.setFont(scale_font)
 
@@ -91,11 +104,19 @@ class _HistoryCanvas(QWidget):
                 continue
             y = int(y)
             note_idx = midi % 12
-            label = f"{solfege_list[note_idx]} ({letter_list[note_idx]}{(midi // 12) - 1})"
+            label = (
+                f"{solfege_list[note_idx]} ({letter_list[note_idx]}{(midi // 12) - 1})"
+            )
             # Label only — no horizontal line through the text
             p.setPen(QColor(COLOR_GRID_LABEL))
-            p.drawText(0, y - 9, HISTORY_SCALE_WIDTH - 10, 18,
-                       Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, label)
+            p.drawText(
+                0,
+                y - 9,
+                HISTORY_SCALE_WIDTH - 10,
+                18,
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                label,
+            )
 
         # ── note grid lines (always at least across visible width) ──
         thin_pen = QPen(QColor(COLOR_GRID_LINE), 1)
@@ -118,20 +139,20 @@ class _HistoryCanvas(QWidget):
 
         # ── note blocks (visible range only) ─────────────────────
         for i in range(start_idx, end_idx):
-                entry = history[i]
-                if entry is None:
-                    continue
-                midi_f, cents = entry
-                y = int(self._get_y(midi_f))
-                nx = note_x(i)
-                # Skip notes entirely off-screen to the left
-                if nx + HISTORY_NOTE_GAP < HISTORY_SCALE_WIDTH:
-                    continue
-                cx = int(nx)
-                color = cents_to_color(cents)
+            entry = history[i]
+            if entry is None:
+                continue
+            midi_f, cents = entry
+            y = int(self._get_y(midi_f))
+            nx = note_x(i)
+            # Skip notes entirely off-screen to the left
+            if nx + HISTORY_NOTE_GAP < HISTORY_SCALE_WIDTH:
+                continue
+            cx = int(nx)
+            color = cents_to_color(cents)
 
-                p.setBrush(QColor(color))
-                p.drawRect(cx, y - 4, HISTORY_NOTE_GAP - 1, 8)
+            p.setBrush(QColor(color))
+            p.drawRect(cx, y - 4, HISTORY_NOTE_GAP - 1, 8)
 
         # ── current-note indicator (right edge of canvas) ──────
         if pn._current_midi is not None:
@@ -153,9 +174,14 @@ class _HistoryCanvas(QWidget):
             use_sharps = pn.notation == "Sharps"
             solfege, letter = midi_to_note_text(round(pn._current_midi), use_sharps)
             label = f"{solfege} ({letter})"
-            p.drawText(4, cur_y - 16, HISTORY_SCALE_WIDTH - 16, 18,
-                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                       label)
+            p.drawText(
+                4,
+                cur_y - 16,
+                HISTORY_SCALE_WIDTH - 16,
+                18,
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                label,
+            )
 
         p.end()
 
@@ -163,15 +189,12 @@ class _HistoryCanvas(QWidget):
 class HistoryPanel(QGroupBox):
     """Scrollable pitch-history view with a toolbar (Clear, Live)."""
 
-    # ── signals ──────────────────────────────────────────────────
-    clear_requested = pyqtSignal()
-
     def __init__(self, parent=None):
         super().__init__("Pitch History", parent)
         self.setObjectName("HistoryPanel")
 
         # ── state ────────────────────────────────────────────────────
-        self.note_history: list = []
+        self.note_history: list[NoteHistoryEntry] = []
         self.quantize: bool = False
         self.notation: str = DEFAULT_NOTATION
         self.min_midi: int = MIN_MIDI
@@ -179,10 +202,9 @@ class HistoryPanel(QGroupBox):
         self.auto_scroll: bool = True
         self._clear_callback = None
         self._scroll_value: int = 0
-        self._midi_to_y: dict = {}
+        self._midi_to_y: dict[int, float] = {}
         self._plot_top: float = 10
         self._plot_bottom: float = 110
-        self._plot_height: float = 100
         self._current_midi: float | None = None
         self._current_cents: float | None = None
 
@@ -238,7 +260,6 @@ class HistoryPanel(QGroupBox):
         self._notes_canvas.update()
 
     def _on_clear(self) -> None:
-        self.clear_requested.emit()
         if self._clear_callback:
             self._clear_callback()
 
@@ -263,7 +284,7 @@ class HistoryPanel(QGroupBox):
     def set_clear_callback(self, callback) -> None:
         self._clear_callback = callback
 
-    def set_history(self, history: list) -> None:
+    def set_history(self, history: list[NoteHistoryEntry]) -> None:
         self.note_history = history
         self.update_display()
 
@@ -284,8 +305,9 @@ class HistoryPanel(QGroupBox):
         self._update_scrollbar_range()
         self._notes_canvas.update()
 
-    def set_current_note(self, midi_float: float | None,
-                          cents: float | None = None) -> None:
+    def set_current_note(
+        self, midi_float: float | None, cents: float | None = None
+    ) -> None:
         """Set the live current-note indicator position on the scale."""
         self._current_midi = midi_float
         self._current_cents = cents

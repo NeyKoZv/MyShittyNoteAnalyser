@@ -1,8 +1,12 @@
 """Tests for the application state machine."""
 
 import pytest
-from MyShittyNoteAnalyser.app_state import (AppState, validate_transition,
-                                            InvalidStateTransitionError)
+
+from MyShittyNoteAnalyser.app_state import (
+    AppState,
+    InvalidStateTransitionError,
+    validate_transition,
+)
 
 
 class TestAppStateTransitions:

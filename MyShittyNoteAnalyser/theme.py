@@ -1,6 +1,11 @@
-from MyShittyNoteAnalyser.constants import (COLOR_BG_DARK, COLOR_BG_INPUT,
-                                            COLOR_FG_PRIMARY,
-                                            COLOR_BUTTON_ACTIVE)
+from PyQt6.QtWidgets import QFrame
+
+from MyShittyNoteAnalyser.constants import (
+    COLOR_BG_DARK,
+    COLOR_BG_INPUT,
+    COLOR_BUTTON_ACTIVE,
+    COLOR_FG_PRIMARY,
+)
 
 STYLESHEET = f"""
 QMainWindow {{
@@ -123,9 +128,9 @@ QLabel {{
 
 # ── reusable UI helpers ─────────────────────────────────────────────
 
-def section_separator() -> 'QFrame':
+
+def section_separator() -> QFrame:
     """Return a thin horizontal separator line for compact layouts."""
-    from PyQt6.QtWidgets import QFrame
     line = QFrame()
     line.setFrameShape(QFrame.Shape.HLine)
     line.setFrameShadow(QFrame.Shadow.Sunken)

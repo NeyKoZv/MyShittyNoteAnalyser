@@ -42,6 +42,14 @@ Thumbs.db
 # Pixi
 .pixi/*
 !.pixi/config.toml
-# pixi environments
-.pixi/*
-!.pixi/config.toml
+
+# Test artifacts
+.pytest_tmp/
+pytest-cache-files-*/
+
+# Recordings (audio captured by the app)
+recordings/
+
+# Diagnostic report written when Crop is opened with nothing recorded
+capture_report.txt
+

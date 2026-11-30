@@ -1,3 +1,13 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from MyShittyNoteAnalyser.types import NoteHistoryEntry
+
+if TYPE_CHECKING:
+    from MyShittyNoteAnalyser.history_panel import HistoryPanel
+    from MyShittyNoteAnalyser.settings_panel import SettingsPanel
+
 
 class PanelCoordinator:
     """Coordinates settings propagation between panels.
@@ -6,7 +16,7 @@ class PanelCoordinator:
     settings changes. The controller calls these methods when signals fire.
     """
 
-    def __init__(self, settings_panel, history_panel):
+    def __init__(self, settings_panel: SettingsPanel, history_panel: HistoryPanel):
         self.settings_panel = settings_panel
         self.history_panel = history_panel
 
@@ -34,17 +44,14 @@ class PanelCoordinator:
 
     # ── UI updates from pitch data ───────────────────────────────
 
-    def update_current_note(self, midi_float: float | None,
-                             cents: float | None) -> None:
+    def update_current_note(
+        self, midi_float: float | None, cents: float | None
+    ) -> None:
         """Route current pitch to the history panel's live indicator."""
         self.history_panel.set_current_note(midi_float, cents)
 
-    def update_history(self, history_copy: list, used: int) -> None:
-        """Push history data to the history panel.
-
-        *used* is accepted for callback compatibility but not used directly.
-        """
-        _ = used  # accepted for callback compatibility
+    def update_history(self, history_copy: list[NoteHistoryEntry]) -> None:
+        """Push history data to the history panel."""
         self.history_panel.set_history(history_copy)
 
         # Sync notation/quantize if they've drifted

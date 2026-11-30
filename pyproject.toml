@@ -1,21 +1,21 @@
 [project]
 name = "MyShittyNoteAnalyser"
 version = "0.1.0"
-description = "Real-time pitch detection and note training game"
+description = "Real-time pitch detector and tuner with a scrolling note history"
 authors = [{ name = "Nicolas", email = "nicolas@ardisoft.com" }]
 requires-python = ">=3.11"
+
 dependencies = [
     "numpy>=1.23,<3",
     "PyQt6>=6.11.0,<7",
-    "sounddevice>=0.5.5,<0.6", "partitura>=1.9.0,<2", "musescore>=0.0.2,<0.0.3", "beautifulsoup4>=4.15.0,<5", "lilypond>=2.25.12,<3",
+    "sounddevice>=0.5.5,<0.6",
 ]
 
 [project.optional-dependencies]
 aubio = ["aubio"]
-
-# For engraved-quality staff notation in the game, install MuseScore 4
-# (https://musescore.org) or LilyPond (https://lilypond.org).
-# The game falls back to built-in drawing if neither is found.
+# Optional MP3 export for recordings; WAV works without any of these.
+# pydub additionally needs an ffmpeg binary on PATH.
+mp3 = ["lameenc"]
 
 [project.scripts]
 MyShittyNoteAnalyser = "MyShittyNoteAnalyser.main:main"
@@ -37,18 +37,34 @@ MyShittyNoteAnalyser = { path = ".", editable = true }
 sounddevice = ">=0.5.5, <0.6"
 
 [tool.pixi.dependencies]
-numpy = ">=1.23,<3"
-pyqt6 = ">=6.11.0,<7"
 aubio = "*"
-portaudio = ">=19.7.0,<20"
+numpy = ">=1.23,<3"
+portaudio = ">=19.7.0,<20" # required by sounddevice
+pyqt6 = ">=6.11.0,<7"
 pytest = ">=9.1.1,<10"
-selenium = ">=4.45.0,<5"
-cairosvg = ">=2.9.0,<3"
-tqdm = ">=4.68.4,<5"
-requests = ">=2.34.2,<3"
+ruff = ">=0.16.4,<0.17"
 
 [tool.pixi.tasks]
+lint = "ruff check ."
+format = "ruff format ."
+test = "pytest"
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+exclude = [".pixi", ".git", ".pytest_cache", "build", "dist"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "C4", "SIM"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["MyShittyNoteAnalyser"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
+# The cache provider stages its directory via tempfile in the workspace root,
+# which is not readable back in confined environments; that turned every run
+# into a PytestCacheWarning, so the cache is disabled.
+addopts = "-p no:cacheprovider"

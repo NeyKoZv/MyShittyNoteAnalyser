@@ -1,10 +1,18 @@
-from MyShittyNoteAnalyser.constants import (NOTE_SHARP_SOLFEGE, NOTE_SHARP_LETTER,
-                                            NOTE_FLAT_SOLFEGE, NOTE_FLAT_LETTER,
-                                            COLOR_ACCENT_PERFECT, COLOR_ACCENT_NICE,
-                                            COLOR_ACCENT_GOOD, COLOR_ACCENT_BAD)
+"""Note-name, accuracy-colour, and pixel-position helpers."""
 
+from MyShittyNoteAnalyser.constants import (
+    COLOR_ACCENT_BAD,
+    COLOR_ACCENT_GOOD,
+    COLOR_ACCENT_NICE,
+    COLOR_ACCENT_PERFECT,
+    NOTE_FLAT_LETTER,
+    NOTE_FLAT_SOLFEGE,
+    NOTE_SHARP_LETTER,
+    NOTE_SHARP_SOLFEGE,
+)
 
 # ── MIDI ↔ note name conversion ─────────────────────────────────────
+
 
 def midi_to_note_text(midi: int, use_sharps: bool) -> tuple[str, str]:
     """Return (solfege, letter+octave) for a MIDI note number."""
@@ -27,6 +35,7 @@ def midi_to_note_label(midi: int, use_sharps: bool) -> str:
 
 # ── cents → accuracy color ──────────────────────────────────────────
 
+
 def cents_to_color(cents: float) -> str:
     """Map a cents-deviation to an accuracy colour constant."""
     a = abs(cents)
@@ -41,8 +50,10 @@ def cents_to_color(cents: float) -> str:
 
 # ── MIDI ↔ pixel position ───────────────────────────────────────────
 
-def midi_to_y(midi: float, min_midi: int, max_midi: int,
-              top_y: float, bottom_y: float) -> float:
+
+def midi_to_y(
+    midi: float, min_midi: int, max_midi: int, top_y: float, bottom_y: float
+) -> float:
     """Map a MIDI value (float or int) to a vertical pixel position.
 
     ``top_y`` is the canvas coordinate of the *highest* MIDI,
@@ -54,48 +65,8 @@ def midi_to_y(midi: float, min_midi: int, max_midi: int,
     return bottom_y - frac * (bottom_y - top_y)
 
 
-def midi_to_staff_y(midi: int, bottom_line_midi: int,
-                     staff_top_y: float, staff_bottom_y: float) -> float:
-    """Convert a MIDI pitch to a y-coordinate on the staff.
-
-    Returns the y position for the center of the notehead (ellipse).
-    """
-    staff_height = staff_bottom_y - staff_top_y
-    # 8 semitones per staff height (bottom line to top line = 8 semitones)
-    semitones_per_staff = 8.0
-    half_steps = midi - bottom_line_midi
-    frac = half_steps / semitones_per_staff
-    # staff_bottom_y is bottom line, staff_top_y is top line
-    return staff_bottom_y - frac * staff_height
-
-
-# ── ledger lines ────────────────────────────────────────────────────
-
-def ledger_lines(midi: int, bottom_line_midi: int) -> list[int]:
-    """Return the MIDI values that need ledger lines for a given note.
-
-    A ledger line is drawn for each value divisible by 2 that is outside
-    the staff range and at or beyond the note's position.
-    """
-    staff_bottom = bottom_line_midi
-    staff_top = bottom_line_midi + 8  # 5 lines = 4 gaps = 8 semitones
-    lines = []
-    # Ledger lines below the staff
-    below = staff_bottom - 1
-    while below >= midi:
-        if below % 2 == 0:
-            lines.append(below)
-        below -= 1
-    # Ledger lines above the staff
-    above = staff_top + 1
-    while above <= midi:
-        if above % 2 == 0:
-            lines.append(above)
-        above += 1
-    return lines
-
-
 # ── buffer display formatting ───────────────────────────────────────
+
 
 def format_buffer_display(buf_size: int, sample_rate: int) -> str:
     """Return a standardised buffer-size display string.

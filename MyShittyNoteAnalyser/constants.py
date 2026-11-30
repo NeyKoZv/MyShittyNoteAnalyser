@@ -1,9 +1,35 @@
 # Note names (sharps and flats)
-NOTE_SHARP_LETTER = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-NOTE_SHARP_SOLFEGE = ['Do', 'Do#', 'Ré', 'Ré#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si']
+NOTE_SHARP_LETTER = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+NOTE_SHARP_SOLFEGE = [
+    "Do",
+    "Do#",
+    "Ré",
+    "Ré#",
+    "Mi",
+    "Fa",
+    "Fa#",
+    "Sol",
+    "Sol#",
+    "La",
+    "La#",
+    "Si",
+]
 
-NOTE_FLAT_LETTER = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
-NOTE_FLAT_SOLFEGE = ['Do', 'Réb', 'Ré', 'Mib', 'Mi', 'Fa', 'Solb', 'Sol', 'Lab', 'La', 'Sib', 'Si']
+NOTE_FLAT_LETTER = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]
+NOTE_FLAT_SOLFEGE = [
+    "Do",
+    "Réb",
+    "Ré",
+    "Mib",
+    "Mi",
+    "Fa",
+    "Solb",
+    "Sol",
+    "Lab",
+    "La",
+    "Sib",
+    "Si",
+]
 
 # Notation choices
 NOTATION_OPTIONS = ["Sharps", "Flats"]
@@ -28,16 +54,16 @@ INSTRUMENTS = {
 # → Flats; string instruments in sharp keys (G, D, A, E) → Sharps.
 # User can override at any time via the notation dropdown.
 DEFAULT_NOTATION_BY_INSTRUMENT = {
-    "Concert (C)":      "Flats",
-    "Bb Clarinet":      "Flats",
-    "A Clarinet":       "Flats",
-    "Eb Clarinet":      "Flats",
-    "Bb Trumpet":       "Flats",
-    "Alto Sax":         "Flats",
-    "Tenor Sax":        "Flats",
-    "French Horn":      "Flats",
-    "Guitar":           "Sharps",
-    "Bass Guitar":      "Sharps",
+    "Concert (C)": "Flats",
+    "Bb Clarinet": "Flats",
+    "A Clarinet": "Flats",
+    "Eb Clarinet": "Flats",
+    "Bb Trumpet": "Flats",
+    "Alto Sax": "Flats",
+    "Tenor Sax": "Flats",
+    "French Horn": "Flats",
+    "Guitar": "Sharps",
+    "Bass Guitar": "Sharps",
 }
 
 # Fixed MIDI range (E3–B5)
@@ -64,26 +90,22 @@ HISTORY_SCALE_WIDTH = 90
 
 # Color palette — shared across all panels
 # Backgrounds
-COLOR_BG_DARK = '#2b2b2b'
-COLOR_BG_DARKER = '#1e1e1e'
-COLOR_BG_INPUT = '#3c3c3c'
-COLOR_BG_CANVAS = '#1e1e1e'
+COLOR_BG_DARK = "#2b2b2b"
+COLOR_BG_INPUT = "#3c3c3c"
+COLOR_BG_CANVAS = "#1e1e1e"
 
 # Foregrounds
-COLOR_FG_PRIMARY = 'white'
-COLOR_FG_SECONDARY = '#aaaaaa'
-COLOR_FG_LABEL = '#cccccc'
-COLOR_FG_ACTIVE = 'white'
-COLOR_FG_SELECTED = 'white'
+COLOR_FG_PRIMARY = "white"
+COLOR_FG_SECONDARY = "#aaaaaa"
 
 # Grid and scale
-COLOR_GRID_LINE = '#333333'
-COLOR_GRID_LABEL = '#cccccc'
+COLOR_GRID_LINE = "#333333"
+COLOR_GRID_LABEL = "#cccccc"
 
 # Accuracy accent colors
-COLOR_ACCENT_PERFECT = '#00ff88'
-COLOR_ACCENT_NICE = '#44aaff'
-COLOR_ACCENT_GOOD = '#ffaa00'
-COLOR_ACCENT_BAD = '#ff5555'
+COLOR_ACCENT_PERFECT = "#00ff88"
+COLOR_ACCENT_NICE = "#44aaff"
+COLOR_ACCENT_GOOD = "#ffaa00"
+COLOR_ACCENT_BAD = "#ff5555"
 
-COLOR_BUTTON_ACTIVE = '#4a4a4a'
+COLOR_BUTTON_ACTIVE = "#4a4a4a"
