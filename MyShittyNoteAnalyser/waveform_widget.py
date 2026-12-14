@@ -36,7 +36,6 @@ class WaveformWidget(QWidget):
     """
 
     selection_changed = pyqtSignal(int, int)  # start_frame, end_frame
-    seeked = pyqtSignal(int)  # frame index the user clicked
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -203,10 +202,9 @@ class WaveformWidget(QWidget):
             self._dragging = "end"
             self._drag_offset = x - end_x
         else:
-            # Clicking inside moves the nearest handle; clicking the ruler seeks.
+            # Clicking inside the plot moves the nearest handle.
             if event.position().y() > MARGIN_TOP + self._plot_height():
-                self.seeked.emit(self._x_to_frame(x))
-                return
+                return  # the ruler strip below the plot is not draggable
             self._dragging = "start" if d_start < d_end else "end"
             self._drag_offset = 0
             self._move_handle(self._x_to_frame(x))

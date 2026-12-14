@@ -276,7 +276,7 @@ class TestLevelMetrics:
         assert recorder.mean_level() == 0.0
 
     def test_ac_peak_updates_as_audio_arrives(self):
-        # Cached against frame count, so it must not go stale on append.
+        # Incremental statistics, so it must not go stale on append.
         recorder = Recorder()
         recorder.start(SAMPLE_RATE, 1)
         recorder.append(np.zeros((500, 1), dtype=np.float32))
@@ -286,6 +286,34 @@ class TestLevelMetrics:
             (0.5 * np.sin(2 * np.pi * 440 * t)).astype(np.float32).reshape(-1, 1)
         )
         assert recorder.ac_peak() > 0.4
+
+    def test_incremental_ac_peak_matches_the_naive_definition(self):
+        # The stat is kept incrementally for speed; it must be exact for any
+        # chunking. Compare against max|audio - channel mean|.
+        rng = np.random.default_rng(7)
+        audio = rng.normal(0.0, 0.1, (5000, 1)).astype(np.float32)
+        audio[2000:2500] += 0.4  # a biased stretch that moves the mean
+        recorder = Recorder()
+        recorder.start(SAMPLE_RATE, 1)
+        for i in range(0, len(audio), 333):
+            recorder.append(audio[i : i + 333])
+        recorder.stop()
+        expected = float(np.max(np.abs(audio - audio.mean(axis=0, keepdims=True))))
+        assert recorder.raw_ac_peak() == pytest.approx(expected, abs=1e-6)
+
+    def test_incremental_stats_match_after_crop(self):
+        rng = np.random.default_rng(9)
+        audio = rng.normal(0.3, 0.2, (4000, 2)).astype(np.float32)
+        recorder = Recorder()
+        recorder.start(SAMPLE_RATE, 2)
+        recorder.append(audio[:2000])
+        recorder.append(audio[2000:])
+        recorder.stop()
+        recorder.crop(0.25, 0.75)  # 4000 frames at 8 kHz -> keeps frames 2000..4000
+        kept = recorder.raw_frames()
+        expected = float(np.max(np.abs(kept - kept.mean(axis=0, keepdims=True))))
+        assert recorder.raw_ac_peak() == pytest.approx(expected, abs=1e-6)
+        assert recorder.mean_level() == pytest.approx(float(kept.mean()), abs=1e-6)
 
     def test_ac_peak_is_recomputed_after_crop(self):
         half = SAMPLE_RATE // 2

@@ -157,16 +157,19 @@ class Recorder:
     def __init__(self) -> None:
         self._chunks: list[np.ndarray] = []
         self._frames: int = 0
-        self._sum: float = 0.0  # running sample total, for mean_level()
         self._lock = threading.Lock()
         self._recording = False
         self._sample_rate = DEFAULT_SAMPLE_RATE
         self._peak = 0.0
-        self._ac_peak = 0.0
-        self._ac_peak_frames = -1
         self._gain = DEFAULT_GAIN
         self.channels = 1
         self.truncated = False
+        # Running per-channel statistics, kept incremental so the level readouts
+        # stay O(1) even for a long recording. raw_ac_peak is derived exactly
+        # from these: max|x - mean| is reached at either the min or the max.
+        self._chan_sum = np.zeros(1, dtype=np.float64)
+        self._chan_min = np.full(1, np.inf, dtype=np.float64)
+        self._chan_max = np.full(1, -np.inf, dtype=np.float64)
         # Small rolling log of lifecycle events, surfaced in the capture report
         # written when Crop is opened with nothing recorded.
         self._events: deque[str] = deque(maxlen=40)
@@ -210,36 +213,35 @@ class Recorder:
         """Largest deviation from the mean, with gain applied.
 
         A capture with a DC bias (muted or misbehaving microphone input) has a
-        large :meth:`peak` but a near-zero AC peak. Cached against the frame
-        count so polling it at UI refresh rate never rescans the buffer.
+        large :meth:`peak` but a near-zero AC peak.
         """
         return min(1.0, self.raw_ac_peak() * self._gain)
 
     def raw_ac_peak(self) -> float:
-        """Largest deviation from the mean before gain is applied."""
+        """Largest deviation from the mean before gain is applied.
+
+        Derived from the running per-channel min/max/sum, so it is O(1) even
+        for a long recording — the naive version rescanned the whole buffer on
+        every status refresh (32 ms at 3 minutes, growing with the take).
+        """
         with self._lock:
             if self._frames == 0:
-                self._ac_peak = 0.0
-                self._ac_peak_frames = 0
                 return 0.0
-            if self._ac_peak_frames != self._frames:
-                audio = self._frames_snapshot()
-                centered = audio - audio.mean(axis=0, keepdims=True)
-                self._ac_peak = float(np.max(np.abs(centered)))
-                self._ac_peak_frames = self._frames
-            return self._ac_peak
+            means = self._chan_sum / self._frames
+            deviations = np.maximum(self._chan_max - means, means - self._chan_min)
+            return float(np.max(deviations)) if deviations.size else 0.0
 
     def mean_level(self) -> float:
         """Mean sample value averaged over channels (the DC bias).
 
-        O(1): the running sum is kept as blocks arrive, because this is polled
-        at UI refresh rate and rescanning the whole recording each time grew
-        more expensive the longer the take.
+        O(1): the running per-channel sums are kept as blocks arrive, because
+        this is polled at UI refresh rate and rescanning the whole recording
+        each time grew more expensive the longer the take.
         """
         with self._lock:
             if self._frames == 0 or self.channels <= 0:
                 return 0.0
-            return self._sum / (self._frames * self.channels)
+            return float(self._chan_sum.sum() / (self._frames * self.channels))
 
     def duration(self) -> float:
         """Recorded length in seconds."""
@@ -251,16 +253,17 @@ class Recorder:
 
     def start(self, sample_rate: int, channels: int) -> None:
         """Begin a new recording, discarding anything previously captured."""
+        channels = max(1, int(channels))
         with self._lock:
             self._chunks = []
             self._frames = 0
-            self._sum = 0.0
             self.truncated = False
             self._peak = 0.0
-            self._ac_peak = 0.0
-            self._ac_peak_frames = -1
+            self._chan_sum = np.zeros(channels, dtype=np.float64)
+            self._chan_min = np.full(channels, np.inf, dtype=np.float64)
+            self._chan_max = np.full(channels, -np.inf, dtype=np.float64)
             self._sample_rate = int(sample_rate)
-            self.channels = max(1, int(channels))
+            self.channels = channels
             self._recording = True
         self._log_event(f"start(sr={sample_rate}, ch={channels})")
 
@@ -300,8 +303,17 @@ class Recorder:
         """Append an already-normalised chunk. Caller must hold ``_lock``."""
         self._chunks.append(chunk)
         self._frames += chunk.shape[0]
-        self._sum += float(chunk.sum())
+        if chunk.shape[1] != self._chan_sum.shape[0]:
+            # The channel layout changed mid-take (a device switch); restart the
+            # running statistics rather than mixing incompatible shapes.
+            n = chunk.shape[1]
+            self._chan_sum = np.zeros(n, dtype=np.float64)
+            self._chan_min = np.full(n, np.inf, dtype=np.float64)
+            self._chan_max = np.full(n, -np.inf, dtype=np.float64)
         if chunk.size:
+            self._chan_sum += chunk.sum(axis=0, dtype=np.float64)
+            self._chan_min = np.minimum(self._chan_min, chunk.min(axis=0))
+            self._chan_max = np.maximum(self._chan_max, chunk.max(axis=0))
             self._peak = max(self._peak, float(np.max(np.abs(chunk))))
 
     def frames(self) -> np.ndarray:
@@ -393,11 +405,12 @@ class Recorder:
             cropped = audio[start:end]
             self._chunks = [cropped]
             self._frames = cropped.shape[0]
-            self._sum = float(cropped.sum())
-            # Recompute rather than keep the old peak: the loudest part of the
-            # recording may be exactly what was just cropped away.
+            # Recompute the running statistics from the retained audio: the
+            # loudest or most biased part may be exactly what was cropped away.
+            self._chan_sum = cropped.sum(axis=0, dtype=np.float64)
+            self._chan_min = cropped.min(axis=0).astype(np.float64)
+            self._chan_max = cropped.max(axis=0).astype(np.float64)
             self._peak = float(np.max(np.abs(cropped))) if cropped.size else 0.0
-            self._ac_peak_frames = -1
             return self._frames
 
     # ── writing ─────────────────────────────────────────────────────
