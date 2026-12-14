@@ -11,6 +11,7 @@ from MyShittyNoteAnalyser.theme import STYLESHEET
 def main() -> int:
     """Launch the application and run the Qt event loop."""
     app = QApplication(sys.argv)
+    app.setStyle("Fusion")
     app.setApplicationName("Note Analyzer")
     app.setStyleSheet(STYLESHEET)
     window = NoteAnalyzerApp()

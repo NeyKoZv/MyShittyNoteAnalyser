@@ -3,6 +3,7 @@ from PyQt6.QtGui import QColor, QFont, QPainter, QPen
 from PyQt6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
+    QLabel,
     QPushButton,
     QScrollBar,
     QVBoxLayout,
@@ -212,6 +213,11 @@ class HistoryPanel(QGroupBox):
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(5, 8, 5, 5)
 
+        # Live note readout — the current pitch in one clearly readable line.
+        self._current_note_lbl = QLabel("—")
+        self._current_note_lbl.setObjectName("CurrentNote")
+        main_layout.addWidget(self._current_note_lbl)
+
         # canvas
         self._notes_canvas = _HistoryCanvas(self, self)
         main_layout.addWidget(self._notes_canvas, stretch=1)
@@ -290,6 +296,7 @@ class HistoryPanel(QGroupBox):
 
     def set_notation(self, notation: str) -> None:
         self.notation = notation
+        self._update_current_note_label()
         self._notes_canvas.update()
 
     def set_quantize(self, quantize: bool) -> None:
@@ -311,4 +318,20 @@ class HistoryPanel(QGroupBox):
         """Set the live current-note indicator position on the scale."""
         self._current_midi = midi_float
         self._current_cents = cents
+        self._update_current_note_label()
         self._notes_canvas.update()
+
+    def _update_current_note_label(self) -> None:
+        if self._current_midi is None:
+            self._current_note_lbl.setText("—")
+            self._current_note_lbl.setStyleSheet("")
+            return
+        use_sharps = self.notation == "Sharps"
+        solfege, letter = midi_to_note_text(round(self._current_midi), use_sharps)
+        cents = self._current_cents or 0.0
+        color = cents_to_color(cents)
+        sign = "+" if cents >= 0 else ""
+        self._current_note_lbl.setText(f"♪  {solfege} ({letter})   {sign}{cents:.0f}¢")
+        self._current_note_lbl.setStyleSheet(
+            f"color: {color}; font-size: 20px; font-weight: bold; padding: 2px 4px;"
+        )

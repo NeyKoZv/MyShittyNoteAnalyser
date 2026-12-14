@@ -9,6 +9,12 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPen
 from PyQt6.QtWidgets import QWidget
 
+from MyShittyNoteAnalyser.constants import (
+    COLOR_ACCENT_NICE,
+    COLOR_BORDER,
+    COLOR_FG_PRIMARY,
+    COLOR_FG_SECONDARY,
+)
 from MyShittyNoteAnalyser.note_utils import midi_to_note_label
 
 # ── Constants ───────────────────────────────────────────────────────
@@ -20,10 +26,10 @@ TRACK_Y = 30  # y-position of the horizontal track
 TRACK_HEIGHT = 4
 LABEL_Y = 48  # y-position of note labels
 
-TRACK_COLOR = "#444444"
-ACTIVE_COLOR = "#00ff88"
-HANDLE_COLOR = "#ffffff"
-LABEL_COLOR = "#aaaaaa"
+TRACK_COLOR = COLOR_BORDER
+ACTIVE_COLOR = COLOR_ACCENT_NICE
+HANDLE_COLOR = COLOR_FG_PRIMARY
+LABEL_COLOR = COLOR_FG_SECONDARY
 
 
 class RangeSlider(QWidget):

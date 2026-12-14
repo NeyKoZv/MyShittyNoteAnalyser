@@ -146,7 +146,8 @@ class CropDialog(QDialog):
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setSpacing(8)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(10)
 
         self.waveform = WaveformWidget()
         self.waveform.selection_changed.connect(self._on_selection_changed)

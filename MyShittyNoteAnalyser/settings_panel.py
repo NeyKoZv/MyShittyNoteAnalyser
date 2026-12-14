@@ -2,13 +2,16 @@ from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QFrame,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QScrollArea,
     QSlider,
     QVBoxLayout,
+    QWidget,
 )
 
 from MyShittyNoteAnalyser.audio_settings_widget import AudioSettingsWidget
@@ -29,11 +32,11 @@ from MyShittyNoteAnalyser.instrument_notation import (
 from MyShittyNoteAnalyser.metronome_widget import MetronomeWidget
 from MyShittyNoteAnalyser.range_slider import RangeSlider
 from MyShittyNoteAnalyser.recorder import DEFAULT_GAIN, GAIN_MAX, GAIN_MIN
-from MyShittyNoteAnalyser.theme import section_separator
+from MyShittyNoteAnalyser.theme import repolish, section_separator
 
 
 class SettingsPanel(QGroupBox):
-    """Compact settings panel with collapsible sections."""
+    """Compact vertical settings panel (scrollable when the window is short)."""
 
     # ── signals ──────────────────────────────────────────────────
     notation_changed = pyqtSignal(str)
@@ -49,7 +52,7 @@ class SettingsPanel(QGroupBox):
     def __init__(self, parent=None):
         super().__init__("Settings", parent)
         self.setObjectName("SettingsPanel")
-        self.setFixedWidth(320)
+        self.setFixedWidth(420)
 
         self.sample_rate: int = DEFAULT_SAMPLE_RATE
         self._record_state_provider = None
@@ -76,9 +79,21 @@ class SettingsPanel(QGroupBox):
     # ── UI construction ──────────────────────────────────────────────
 
     def _build_ui(self) -> None:
-        main_layout = QVBoxLayout(self)
-        main_layout.setSpacing(6)
-        main_layout.setContentsMargins(8, 16, 8, 8)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 10, 0, 0)
+        outer.setSpacing(0)
+
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        content = QWidget()
+        content.setObjectName("SettingsContent")
+        main_layout = QVBoxLayout(content)
+        main_layout.setSpacing(8)
+        main_layout.setContentsMargins(8, 8, 8, 8)
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
 
         # ── Audio section ───────────────────────────────────────────
         self._add_section_label(main_layout, "🎤  Audio")
@@ -142,11 +157,12 @@ class SettingsPanel(QGroupBox):
         btn_layout = QHBoxLayout()
         btn_layout.setSpacing(6)
         self._start_btn = QPushButton("▶  Start")
-        self._start_btn.setMinimumHeight(32)
+        self._start_btn.setObjectName("StartButton")
+        self._start_btn.setMinimumHeight(34)
         self._start_btn.setMinimumWidth(90)
         btn_layout.addWidget(self._start_btn, stretch=2)
         self._reset_btn = QPushButton("↺  Reset")
-        self._reset_btn.setMinimumHeight(32)
+        self._reset_btn.setMinimumHeight(34)
         self._reset_btn.clicked.connect(self.reset_to_defaults)
         btn_layout.addWidget(self._reset_btn, stretch=1)
         main_layout.addLayout(btn_layout)
@@ -158,7 +174,9 @@ class SettingsPanel(QGroupBox):
         rec_layout = QHBoxLayout()
         rec_layout.setSpacing(6)
         self._record_btn = QPushButton("⏺  Record")
-        self._record_btn.setMinimumHeight(28)
+        self._record_btn.setObjectName("RecordButton")
+        self._record_btn.setProperty("recording", False)
+        self._record_btn.setMinimumHeight(32)
         self._record_btn.setToolTip(
             "Capture the microphone input. Analysis keeps working while recording."
         )
@@ -230,10 +248,7 @@ class SettingsPanel(QGroupBox):
 
     def _add_section_label(self, layout, text: str) -> None:
         lbl = QLabel(text)
-        lbl.setStyleSheet(
-            "color: #888; font-size: 11px; font-weight: bold; "
-            "padding-top: 4px; padding-bottom: 2px;"
-        )
+        lbl.setObjectName("SectionLabel")
         layout.addWidget(lbl)
 
     # ── signal handlers ──────────────────────────────────────────────
@@ -362,6 +377,8 @@ class SettingsPanel(QGroupBox):
     def set_recording(self, recording: bool) -> None:
         """Reflect the recording state on the button and status label."""
         self._record_btn.setText("⏹  Stop rec" if recording else "⏺  Record")
+        self._record_btn.setProperty("recording", recording)
+        repolish(self._record_btn)
         self._crop_btn.setEnabled(True)
         if recording:
             self._record_timer.start()

@@ -30,6 +30,7 @@ class NoteAnalyzerApp(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("Note Analyzer")
+        self.setMinimumSize(880, 600)
 
         screen = self.screen().availableGeometry()
         try:
@@ -42,8 +43,8 @@ class NoteAnalyzerApp(QMainWindow):
         central.setObjectName("CentralWidget")
         self.setCentralWidget(central)
         main_layout = QHBoxLayout(central)
-        main_layout.setContentsMargins(8, 6, 8, 6)
-        main_layout.setSpacing(8)
+        main_layout.setContentsMargins(10, 10, 10, 10)
+        main_layout.setSpacing(10)
 
         # ── managers ──────────────────────────────────────────────
         self.audio = AudioStreamManager()
